@@ -1,0 +1,16 @@
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#121212;color:#fff;font:14px sans-serif}
+#app{display:flex;min-height:100vh}
+.side{width:72px;flex:none}
+main{position:relative;flex:1;min-width:0}
+#column-list-container{height:100vh;overflow-y:scroll;scroll-snap-type:y mandatory;overflow-x:hidden}
+article{height:100vh;scroll-snap-align:start;display:flex;align-items:center;justify-content:center}
+article section[data-e2e=feed-video]{position:relative;width:348px;height:619px;overflow:hidden;background:#000}
+.bar{width:48px}
+[data-e2e=anchoring-chrome-host]{position:absolute;inset:0;pointer-events:none}
+[data-e2e=anchoring-chrome-host] *{pointer-events:auto}
+[data-e2e=anchoring-engagement-vertical]{position:absolute;right:20px;bottom:120px}
+[data-e2e=anchoring-description-layer]{position:absolute;left:20px;bottom:80px}
+</style>
+<div id="app" data-layout="LAYOUT"><div class="side"><a data-e2e="nav-foryou" href="/foryou">Рекомендации</a><a data-e2e="nav-profile" href="/@">Профиль</a></div></div>
+<script nonce="stand" src="/stand.js"></script>
