@@ -2,7 +2,11 @@
 
 Скрипт для Safari. Открываешь сайт TikTok, и реклама, которую авторы вставляют прямо в ролики, перематывается сама.
 
-Любительский проект, к TikTok и ByteDance отношения не имеет. Мод для Android лежит отдельно: [TikTok-AdSkip](https://github.com/123456798zz3-arch/TikTok-AdSkip).
+### [⬇ Скачать для iPhone](https://github.com/123456798zz3-arch/TikTok-AdSkip-iPhone/releases/latest/download/TikTok-AdSkip.user.js)
+
+Нужна iOS 16.4 или новее, как поставить, написано ниже. Мод для Android лежит отдельно: [TikTok-AdSkip](https://github.com/123456798zz3-arch/TikTok-AdSkip).
+
+Любительский проект, к TikTok и ByteDance отношения не имеет.
 
 **На живом iPhone скрипт ещё не запускали.** Он проверен в Chrome и в движке Safari (WebKit) на компьютере.
 
@@ -19,11 +23,9 @@
 
 ## Как поставить
 
-Нужна iOS 16.4 или новее.
-
 1. Поставь из App Store бесплатное приложение [Userscripts](https://apps.apple.com/app/userscripts/id1463298887) и один раз открой его. В «Файлах» появится папка Userscripts.
-2. Открой [файл скрипта](<ios/out/TikTok skip рекламы (для ебланов).user.js>), нажми «Download raw file» и перенеси скачанное в эту папку.
-3. Дальше по [инструкции](<ios/out/TikTok skip рекламы (для ебланов) — инструкция.pdf>), с третьего шага: разрешить расширение и открыть сайт.
+2. Нажми наверху «Скачать для iPhone» и согласись на загрузку. Потом открой «Файлы» → «Загрузки», подержи палец на скачанном файле, выбери «Переместить» и укажи папку «На iPhone» → Userscripts.
+3. Дальше по [инструкции с картинками](https://github.com/123456798zz3-arch/TikTok-AdSkip-iPhone/releases/latest/download/TikTok-AdSkip-iPhone.pdf), с третьего шага: разрешить расширение и открыть сайт.
 
 В России для сайта нужен VPN: страну он узнаёт по интернет-адресу.
 
