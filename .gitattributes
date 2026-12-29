@@ -1,0 +1,9 @@
+# Скрипты запускаются в Git Bash, поэтому концы строк везде \n, даже на Windows.
+* text=auto eol=lf
+*.bin binary
+*.npz binary
+*.wasm binary
+*.pdf binary
+
+# Это собирает программа, руками здесь ничего не пишут.
+ios/out/** linguist-generated
