@@ -1,0 +1,13 @@
+# Папка mod из репозитория мода, инструменты и свои пути сюда не идут.
+/mod/*
+!/mod/lib/
+/mod/lib/*
+!/mod/lib/models/
+/mod/lib/models/*
+!/mod/lib/models/chars.json
+/tools/
+/env.local.sh
+/ios/out/java/
+/ios/ocr/out/check/
+__pycache__/
+*.pyc
