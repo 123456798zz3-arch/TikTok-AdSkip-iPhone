@@ -153,7 +153,8 @@ static NSString *typeOf(NSString *name) {
         return;
     }
     NSNumber *n = @(++_count);
-    _asked[n] = done;
+    // Без копии блок живёт, только пока не вернётся тот, кто нас позвал.
+    _asked[n] = [done copy];
     [self send:@{@"t": @"report", @"n": n, @"ms": @(EXPLAIN), @"ask": about}];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (EXPLAIN + 5000) * (int64_t)NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [self reported:n text:@""]; });
 }
