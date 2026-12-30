@@ -183,7 +183,9 @@ def mod(theirs):
 def inside(data):
     """Что мод умеет, видно и по готовому файлу: имена всего, что он берёт у iOS, лежат в нём открытым текстом."""
     links = {m.decode() for m in re.findall(rb'https?://[\x21-\x7e]+', data)}
-    if links != {'https://www.tiktok.com/@%@/%@/%@'} or 'http'.encode('utf-16-le') in data: stop('адреса внутри мода: ' + ', '.join(links))
+    # Строки с русскими буквами лежат в файле по два байта на знак, адрес мог бы спрятаться и там
+    links |= {m.decode('utf-16-le') for m in re.findall(rb'(?:[\x21-\x7e]\0)*:\0/\0/\0(?:[\x21-\x7e]\0)*', data)}
+    if links != {'https://www.tiktok.com/@%@/%@/%@'}: stop('адреса внутри мода: ' + ', '.join(sorted(links)))
     found = [name for names in THIEF.values() for name in names.split(' ') if name.encode() in data]
     if found: stop('мод берёт у iOS лишнее: ' + ', '.join(found))
     good('Что внутри мода', 'Адрес один, https://www.tiktok.com: из него складывается ссылка на ролик для отчёта. Имён, через которые в iOS берут '
