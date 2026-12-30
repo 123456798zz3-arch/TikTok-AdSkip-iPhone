@@ -40,13 +40,17 @@ phone="$(xcrun simctl list devices available -j | python3 -c '
 import json, re, sys
 all = [(tuple(map(int, re.findall(r"\d+", r.split("iOS-")[-1]))), d["name"], d["udid"]) for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")]
 print(max(all)[2])')"
-finish() { kill "$server" 2>/dev/null || true; limit 60 xcrun simctl shutdown "$phone" 2>/dev/null || true; }
+net=
+finish() { kill "$server" 2>/dev/null || true; [ -z "$net" ] || sudo kill "$net" || true; limit 60 xcrun simctl shutdown "$phone" 2>/dev/null || true; }
 trap finish EXIT
 xcrun simctl list devices | grep "$phone"
 xcrun simctl boot "$phone" || true
 limit 400 xcrun simctl bootstatus "$phone" -b > "$out/boot.txt" || echo "симулятор не сказал, что готов, пробуем так"
 limit 60 xcrun simctl keychain "$phone" add-root-cert "$out/ca.pem"
 curl -sS --cacert "$out/ca.pem" -o /dev/null -w 'пробные ролики раздаются: ответ %{http_code}, %{size_download} байт\n' https://localhost:8443/middle.mp4
+
+# Кто куда ходит в сеть, пока идут проверки. Записать это можно только с правами администратора, на серверах GitHub они есть.
+if sudo -n true 2>/dev/null; then sudo tcpdump -i pktap,all -k NP -nn -q -l > "$out/net.log" 2> "$out/net.err" & net=$!; sleep 2; fi
 
 bad=0
 for name in "${cases[@]}"; do
@@ -74,7 +78,16 @@ for name in "${cases[@]}"; do
     for part in "${parts[@]}"; do grep -qF -- "$part" "$zip.txt" || { echo "НЕТ  в отчёте нет «$part»"; bad=1; }; done
   done
   limit 60 xcrun simctl terminate "$phone" app.adskip.fake || true
+  sleep 1
+  ( cd "$data/.." && find . -type f ! -path './Documents/*' | sort; plutil -p Library/Preferences/app.adskip.fake.plist ) > "$out/$name/осталось на телефоне.txt" 2>&1 || true
 done
 echo "--- Что просили у сервера ---"; grep -o '"GET [^"]*" [0-9]*' "$out/server.txt" | sort | uniq -c || true
+if [ -n "$net" ]; then
+  sudo kill "$net"; wait "$net" || true; net=
+  python3 test/net.py "$out/net.log" "${cases[@]}" > "$out/net.txt" 2>&1 || { bad=1; cat "$out/net.err"; grep -m 5 proc "$out/net.log" || true; }
+  cat "$out/net.txt"
+  # Такие пометки GitHub показывает всем, а журнал только вошедшим.
+  [ -z "${GITHUB_ACTIONS:-}" ] || echo "::notice title=Сеть в симуляторе, ${cases[*]}::$(perl -pe 's/%/%25/g; s/\r?\n/%0A/' "$out/net.txt")"
+else echo "сеть не записана: для этого нужны права администратора"; fi
 python3 test/pages.py "$out" "${cases[@]}"
 exit $bad

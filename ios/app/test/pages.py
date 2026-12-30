@@ -9,6 +9,8 @@ folder, cases = Path(sys.argv[1]), sys.argv[2:]
 out = ['<!doctype html><meta charset="utf-8"><title>Проверка мода в симуляторе</title><style>body{font:15px/1.5 system-ui;margin:24px}'
        'pre{white-space:pre-wrap;background:#f4f4f5;padding:12px;border-radius:8px}figure{display:inline-block;margin:8px}img{height:620px;border-radius:16px}</style>'
        '<h1>Мод AdSkip в симуляторе iPhone</h1><p>TikTok здесь поддельный: ios/app/test/fake.</p>']
+net = folder / 'net.txt'
+if net.exists(): out.append(f'<h2>Сеть</h2><pre>{html.escape(net.read_text(encoding="utf8"))}</pre>')
 for name in cases:
     out.append(f'<h2>{html.escape(name)}</h2>')
     for shot in [*sorted((folder / name).glob('*.png')), *folder.glob(f'{name}-*.png')]:
