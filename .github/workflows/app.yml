@@ -1,6 +1,6 @@
 # Собирает мод для приложения TikTok из исходников этого репозитория и проверяет его в симуляторе iPhone.
 # TikTok в симуляторе поддельный, ios/app/test/fake: настоящего здесь нет и быть не может.
-# Файл AdSkip.dylib в Releases кладёт эта же сборка. Хочешь проверить сам, сделай форк: Actions, «Мод для TikTok», Run workflow.
+# В Releases попадает файл из зелёной сборки того же кода, второй раз Mac для этого не нужен. Хочешь проверить сам, сделай форк: Actions, «Мод для TikTok», Run workflow.
 name: Мод для TikTok
 
 on:
@@ -27,6 +27,7 @@ jobs:
   # Всё на одном Mac: их дают не сразу, а задачу, которая прождала 15 минут, GitHub снимает
   mod:
     name: Сборка и проверка
+    if: github.event_name != 'release'
     runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     timeout-minutes: 180
     steps:
@@ -58,16 +59,38 @@ jobs:
   release:
     name: Файл в Releases
     if: github.event_name == 'release'
-    needs: mod
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Найти зелёную сборку этого же кода
+        id: green
+        run: |
+          gh run list --workflow app.yml --status success --limit 50 --json databaseId,headSha,event \
+            --jq '.[] | select(.event != "release") | "\(.databaseId) \(.headSha)"' > "$RUNNER_TEMP/runs"
+          while read -r run commit; do
+            if git diff --quiet "$commit" HEAD -- ios; then
+              echo "::notice title=Откуда файл::Сборка $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              exit
+            fi
+          done < "$RUNNER_TEMP/runs"
+          echo "::error::Этот код ещё не проходил проверку. Сначала запусти «Мод для TikTok» вручную"
+          exit 1
       - uses: actions/download-artifact@v8
         with:
           name: AdSkip.dylib
-      - run: gh release upload "$TAG" AdSkip.dylib --clobber --repo "$GITHUB_REPOSITORY"
+          run-id: ${{ steps.green.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/file
+      - run: gh release upload "$TAG" "$RUNNER_TEMP/file/AdSkip.dylib" --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}

@@ -1,4 +1,4 @@
-# Компьютеров Mac у GitHub не хватает. Задачу, которая прождала свой 15 минут, он снимает, не начав. Такую ставим в очередь снова.
+# Компьютеров Mac у GitHub не хватает. Задачу, которая прождала свой 15 минут, он снимает, не начав. Такую ставим в очередь снова, но не больше двух раз: о каждой снятой GitHub пишет письмо.
 # Остальное не трогаем: если сломался мод или не сошлась сверка, это должно остаться на виду.
 name: Снова, если не дали Mac
 
@@ -14,7 +14,7 @@ permissions:
 jobs:
   again:
     name: Поставить в очередь снова
-    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 30
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
     steps:
       - name: Дело в очереди?

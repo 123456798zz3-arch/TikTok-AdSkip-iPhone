@@ -10,8 +10,6 @@ on:
         description: Какой Mac. Если первого долго не дают, возьми второй
         type: choice
         options: [macos-26-intel, macos-26]
-  release:
-    types: [edited]
   push:
     branches: [main]
     paths: [ios/check.py, .github/workflows/check.yml, '**.md']
