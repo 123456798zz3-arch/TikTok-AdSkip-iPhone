@@ -277,7 +277,7 @@ static AWEAwemeModel *clip(NSString *number, NSString *name, double seconds, NSA
 }
 
 @interface FakeDelegate : UIResponder <UIApplicationDelegate, UIWindowSceneDelegate>
-@property (strong) UIWindow *window;
+@property (nonatomic, strong) UIWindow *window;
 @end
 
 @implementation FakeDelegate
