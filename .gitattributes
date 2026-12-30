@@ -5,6 +5,7 @@
 *.wasm binary
 *.pdf binary
 *.mp4 binary
+*.jpg binary
 
 # Это собирает программа, руками здесь ничего не пишут.
 ios/out/** linguist-generated
