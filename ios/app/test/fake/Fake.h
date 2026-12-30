@@ -44,6 +44,14 @@
 @property BOOL isPseudoAd;
 @end
 
+@interface FakePhoto : NSObject
+@property (strong) AWEURLModel *originPhotoURL;
+@end
+
+@interface FakeAlbum : NSObject
+@property (copy) NSArray *photos;
+@end
+
 @interface AWEAwemeModel : NSObject
 @property (copy) NSString *itemID;
 @property NSInteger awemeType;
@@ -51,6 +59,7 @@
 @property (strong) AWEVideoModel *video;
 @property (strong) FakeAuthor *author;
 @property (strong) FakeCommerce *commerceModel;
+@property (strong) FakeAlbum *photoAlbum;
 @property (strong) id cellRoom;
 @end
 

@@ -15,6 +15,10 @@
 @end
 @implementation FakeCommerce
 @end
+@implementation FakePhoto
+@end
+@implementation FakeAlbum
+@end
 @implementation AWEAwemeModel
 @end
 
@@ -123,8 +127,8 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor colorWithHue:(_model.itemID.integerValue % 7) / 7. saturation:.6 brightness:.35 alpha:1];
-    // У эфира плеера роликов нет.
-    if (_model.awemeType == 101) return;
+    // У эфира и у поста с фото плеера роликов нет.
+    if (_model.awemeType == 101 || _model.photoAlbum) return;
     _player = [TTKMediaVideoPlayerController new];
     _player.model = _model;
     _player.container = self;
@@ -313,7 +317,12 @@ static AWEAwemeModel *clip(NSString *number, NSString *name, double seconds, NSA
     // Первый ролик после запуска TikTok берёт из своих запасов, мимо списка. Реклама бывает и там.
     AWEAwemeModel *stale = clip(@"7584000000000000007", @"stale", 15, @[version(@"clean.mp4", 480, 854, 220000, NO)]);
     stale.isAds = YES;
-    feed.dataController.awemes = [feed.dataController.awemes arrayByAddingObjectsFromArray:@[stale, clip(@"7584000000000000008", @"last", 12, @[version(@"clean.mp4", 480, 854, 220000, NO)])]];
+    AWEAwemeModel *last = clip(@"7584000000000000008", @"last", 12, @[version(@"clean.mp4", 480, 854, 220000, NO)]), *album = clip(@"7584000000000000009", @"album", 0, nil);
+    FakePhoto *one = [FakePhoto new], *two = [FakePhoto new];
+    one.originPhotoURL = two.originPhotoURL = at(@"photo.jpg");
+    album.photoAlbum = [FakeAlbum new];
+    album.photoAlbum.photos = @[one, two];
+    feed.dataController.awemes = [feed.dataController.awemes arrayByAddingObjectsFromArray:@[stale, last, album]];
     _window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     _window.rootViewController = [[UINavigationController alloc] initWithRootViewController:feed];
     ((UINavigationController *)_window.rootViewController).navigationBarHidden = YES;

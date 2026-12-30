@@ -181,7 +181,7 @@ static void whole(void) {
     TTKCommerceInteractionMidRollLongVideoManager *middle = [TTKCommerceInteractionMidRollLongVideoManager new];
     [middle requestMidRollAd];
     check(@"рекламу внутрь ролика TikTok не просит", !middle.asked, nil);
-    check(@"реклама TikTok и эфир убраны из ленты", feed.dataController.awemes.count == 5, @(feed.dataController.awemes.count));
+    check(@"реклама TikTok и эфир убраны из ленты", feed.dataController.awemes.count == 6, @(feed.dataController.awemes.count));
     NSDictionary *common = AWENetworkCommonParamUtilites.commonParameters;
     check(@"страна сменилась", [TIKTOKRegionManager.region isEqualToString:@"KZ"] && [TIKTOKRegionManager.mccmnc isEqualToString:@"40101"], TIKTOKRegionManager.region);
     check(@"в общих сведениях только страна", [common isEqual:@{@"sys_region": @"KZ", @"carrier_region": @"kz", @"account_region": @"RU", @"mcc_mnc": @"40101", @"aid": @"1233"}], common);
@@ -255,6 +255,15 @@ static void whole(void) {
 
     main_(^{ [feed scrollToNextVideo]; });
     check(@"реклама не из списка пролистана", until(10, ^BOOL { return [feed.currentAweme.author.customID isEqualToString:@"last"]; }), feed.currentAweme.author.customID);
+
+    // Плеера у поста с фото нет, кнопок на паузе тоже, поэтому его скачивают из меню.
+    main_(^{ [feed scrollToNextVideo]; });
+    check(@"пост с фото на экране", until(3, ^BOOL { return [feed.currentAweme.author.customID isEqualToString:@"album"]; }), feed.currentAweme.author.customID);
+    main_(^{ [row didSelectItemAtIndex:0]; });
+    until(3, ^BOOL { return [shown() isKindOfClass:UIAlertController.class]; });
+    check(@"скачивание фото выбирается", choose(@"Скачать без водяного знака"), nil);
+    check(@"обе фотографии в «Фото»", until(60, ^BOOL { return seen(@"Сохранено фото: 2") != nil; }), nil);
+    shot(@"9-фото");
 }
 
 /** Плеер переименован: мод должен найти ролик через проигрыватель под ним. */
@@ -273,7 +282,7 @@ static void gone(void) {
 /** Два запуска подряд сорвались: этот идёт без мода. */
 static void rest(void) {
     check(@"мод уступил", until(15, ^BOOL { return seen(@"TikTok падал, запустили без AdSkip") != nil; }), nil);
-    check(@"лента нетронута", feed.dataController.awemes.count == 8, @(feed.dataController.awemes.count));
+    check(@"лента нетронута", feed.dataController.awemes.count == 9, @(feed.dataController.awemes.count));
     shot(@"уступил");
 }
 
