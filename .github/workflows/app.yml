@@ -9,7 +9,7 @@ on:
       mac:
         description: Какой Mac. Если первого долго не дают, возьми второй
         type: choice
-        options: [macos-26, macos-26-intel]
+        options: [macos-26-intel, macos-26]
   release:
     types: [published]
   push:
@@ -26,14 +26,17 @@ env:
 jobs:
   build:
     name: Сборка
-    runs-on: ${{ inputs.mac || 'macos-26' }}
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Страница поиска собрана из этих исходников
         run: node ios/build.mjs -app && git diff --exit-code --stat -- ios/app/out
       - name: Мод для iPhone
-        run: bash ios/app/build.sh phone
+        run: |
+          bash ios/app/build.sh phone
+          # Видно всем, кто откроет эту сборку: можно сравнить с файлом из Releases.
+          echo "::notice title=AdSkip.dylib::$(stat -f %z ios/app/build/phone/AdSkip.dylib) байт, SHA-256 $(shasum -a 256 ios/app/build/phone/AdSkip.dylib | cut -d' ' -f1)"
       - name: Мод для симулятора
         run: bash ios/app/build.sh simulator
       - name: Проверки без телефона
@@ -51,7 +54,7 @@ jobs:
   try:
     name: Симулятор, ${{ matrix.part }}
     needs: build
-    runs-on: ${{ inputs.mac || 'macos-26' }}
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
