@@ -4,6 +4,8 @@
 *.npz binary
 *.wasm binary
 *.pdf binary
+*.mp4 binary
 
 # Это собирает программа, руками здесь ничего не пишут.
 ios/out/** linguist-generated
+ios/app/out/** linguist-generated

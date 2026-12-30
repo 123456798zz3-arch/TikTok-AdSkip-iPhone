@@ -5,8 +5,9 @@ https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx
 eslav PP-OCRv5 mobile text recognition, with its character list in mod/lib/models/chars.json
 https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx
 
-The weights in ios/ocr/tuned.npz, ios/ocr/out/find.bin, ios/ocr/out/read.bin and inside the
-.user.js file in ios/out are derived from these models: quantized and stored in another format.
+The weights in ios/ocr/tuned.npz, find.bin and read.bin in ios/ocr/out and ios/app/out, inside
+the .user.js file in ios/out and inside AdSkip.dylib are derived from these models: quantized and
+stored in another format.
 
 -----------------------------------------------------------------------------
 
