@@ -1,0 +1,33 @@
+# Сервер GitHub собирает мод и скрипт для Safari из исходников этого репозитория и сравнивает с файлами, которые лежат в Releases.
+# Что именно сверяется, написано в ios/check.py. Можешь сделать форк и запустить у себя: Actions, «Сверка файлов с исходниками», Run workflow.
+name: Сверка файлов с исходниками
+
+on:
+  # После выпуска её запускает app.yml, когда положит туда мод
+  workflow_dispatch:
+  release:
+    types: [edited]
+  push:
+    branches: [main]
+    paths: [ios/check.py, .github/workflows/check.yml, '**.md']
+
+permissions:
+  contents: read
+
+env:
+  # Тот же Xcode, что и в app.yml: другой соберёт другие байты
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  check:
+    name: Файлы собраны из этих исходников
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: numpy
+        run: |
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install --only-binary :all: numpy==2.5.5
+      - name: Сверка
+        run: '"$RUNNER_TEMP/python/bin/python" ios/check.py'
