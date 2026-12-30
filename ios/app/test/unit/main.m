@@ -317,6 +317,17 @@ static void track(void) {
 @implementation Commerce
 @end
 
+@interface Photo : NSObject
+@property (strong) AWEURLModel *originPhotoURL;
+@end
+@implementation Photo
+@end
+@interface Album : NSObject
+@property (copy) NSArray *photos;
+@end
+@implementation Album
+@end
+
 @interface AWEAwemeModel : NSObject
 @property (strong) Commerce *commerceModel;
 @property (copy) NSString *itemID;
@@ -386,6 +397,16 @@ static void item(void) {
     m.video.bitrateModels = nil;
     i = [AdSkipItem of:m];
     check(@"без списка версий берём адрес плеера", i.files.count == 1 && i.files[0].urls.count == 2, i.about);
+    Photo *photo = [Photo new];
+    photo.originPhotoURL = [AWEURLModel at:@[@"https://a/1.heic", @"https://a/1.jpeg"]];
+    m = clip(@"10", 0);
+    BOOL video = ![AdSkipItem isAlbum:m];
+    m.photoAlbum = [Album new];
+    ((Album *)m.photoAlbum).photos = @[photo, photo];
+    i = [AdSkipItem of:m];
+    check(@"пост с фото узнан", video && [AdSkipItem isAlbum:m] && ![AdSkipItem isAlbum:nil], nil);
+    check(@"фотографии не смотрим, а сохраняем, JPEG первым", i.refused.length && !i.files.count && i.photos.count == 2 && [i.photos[0] isEqual:@[@"https://a/1.jpeg", @"https://a/1.heic"]], i.photos);
+    check(@"ссылка ведёт на пост с фото", [i.link hasSuffix:@"/photo/10"], i.link);
     check(@"адрес только защищённый", [secure(@"http://a/b").absoluteString isEqualToString:@"https://a/b"] && !secure(@"ftp://a/b") && !secure(@"file:///a"), nil);
 }
 
