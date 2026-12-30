@@ -9,6 +9,7 @@
 /env.local.sh
 /ios/out/java/
 /ios/app/build/
+/ios/check/
 /ios/ocr/out/check/
 __pycache__/
 *.pyc
