@@ -1,6 +1,7 @@
 """Пробные ролики для проверок: свои, нарисованные, потому что чужие в открытый репозиторий класть нельзя. clip.py ПАПКА [ШРИФТ.ttf [РОЛИК...]]
 
-middle: реклама посередине. end: реклама закрывает ролик, видео в HEVC. clean: рекламы нет. Нужны пакеты av, pillow и numpy."""
+middle: реклама посередине. end: реклама закрывает ролик, видео в HEVC. clean: рекламы нет. photo: снимок для поста с фото.
+Нужны пакеты av, pillow и numpy."""
 import math
 import sys
 from pathlib import Path
@@ -95,5 +96,6 @@ def make(name, seconds, ad, codec, seed):
 
 to.mkdir(parents=True, exist_ok=True)
 ALL = {'middle': (24, (12, 18), 'libx264', 1), 'end': (18, (12, 18), 'libx265', 2), 'clean': (12, None, 'libx264', 3)}
-for name in sys.argv[3:] or ALL:
-    make(name, *ALL[name])
+for name in sys.argv[3:] or [*ALL, 'photo']:
+    if name == 'photo': scene(0, 4).save(to / 'photo.jpg', quality=85)
+    else: make(name, *ALL[name])
