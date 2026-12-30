@@ -5,6 +5,11 @@ name: Мод для TikTok
 
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Какой Mac. Если первого долго не дают, возьми второй
+        type: choice
+        options: [macos-26, macos-26-intel]
   release:
     types: [published]
   push:
@@ -21,7 +26,7 @@ env:
 jobs:
   build:
     name: Сборка
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac || 'macos-26' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -46,7 +51,7 @@ jobs:
   try:
     name: Симулятор, ${{ matrix.part }}
     needs: build
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac || 'macos-26' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
