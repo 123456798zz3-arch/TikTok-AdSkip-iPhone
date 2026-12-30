@@ -24,10 +24,11 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
 jobs:
-  build:
-    name: Сборка
+  # Всё на одном Mac: их дают не сразу, а задачу, которая прождала 15 минут, GitHub снимает
+  mod:
+    name: Сборка и проверка
     runs-on: ${{ inputs.mac || 'macos-26-intel' }}
-    timeout-minutes: 15
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       - name: Страница поиска собрана из этих исходников
@@ -37,50 +38,27 @@ jobs:
           bash ios/app/build.sh phone
           # Видно всем, кто откроет эту сборку: можно сравнить с файлом из Releases.
           echo "::notice title=AdSkip.dylib::$(stat -f %z ios/app/build/phone/AdSkip.dylib) байт, SHA-256 $(shasum -a 256 ios/app/build/phone/AdSkip.dylib | cut -d' ' -f1)"
-      - name: Мод для симулятора
-        run: bash ios/app/build.sh simulator
-      - name: Проверки без телефона
-        run: bash ios/app/test/unit.sh
       - uses: actions/upload-artifact@v7
         with:
           path: ios/app/build/phone/AdSkip.dylib
           archive: false
-      - uses: actions/upload-artifact@v7
-        with:
-          name: simulator
-          path: ios/app/build/simulator/AdSkip.dylib
-          retention-days: 1
-
-  try:
-    name: Симулятор, ${{ matrix.part }}
-    needs: build
-    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [whole, renamed, gone rest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: simulator
-          path: ios/app/build/simulator
+      - name: Мод для симулятора
+        run: bash ios/app/build.sh simulator
+      - name: Проверки без телефона
+        run: bash ios/app/test/unit.sh
       - name: Проверка в симуляторе
-        run: bash ios/app/test/run.sh ${{ matrix.part }}
-      - name: Имя страницы с итогами
-        if: always()
-        run: mv ios/app/build/run/check.html "check ${{ matrix.part }}.html"
+        run: bash ios/app/test/run.sh
+      # Одна страница: снимки экрана, отчёты мода и куда он ходил в сеть
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          path: check ${{ matrix.part }}.html
+          path: ios/app/build/run/check.html
           archive: false
 
   release:
     name: Файл в Releases
     if: github.event_name == 'release'
-    needs: [build, try]
+    needs: mod
     runs-on: ubuntu-latest
     permissions:
       contents: write
