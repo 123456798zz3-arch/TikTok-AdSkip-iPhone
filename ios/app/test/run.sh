@@ -44,6 +44,30 @@ print(max(all)[2])')"
 net=
 finish() { kill "$server" 2>/dev/null || true; [ -z "$net" ] || sudo kill "$net" || true; limit 60 xcrun simctl shutdown "$phone" 2>/dev/null || true; }
 trap finish EXIT
+
+# Программа упала или зависла: почему, видно только здесь и сейчас.
+trouble() { # trouble СЛУЧАЙ
+  echo "--- $1: что программа успела сказать ---"; cat "$out/$1/ход.txt" || true; echo
+  local pid; pid="$(pgrep -x FakeTok | head -1 || true)"
+  [ -z "$pid" ] || { echo "--- $1: чем занята ---"; limit 60 sample "$pid" 2 -file "$out/$1-стек.txt" > /dev/null 2>&1 || true; head -80 "$out/$1-стек.txt" || true; }
+  local crash="$HOME/Library/Logs/DiagnosticReports"
+  for ((n = 0; n < 30; n++)); do compgen -G "$crash/FakeTok*.ips" > /dev/null && break; sleep 1; done
+  for f in "$crash"/FakeTok*.ips; do [ -f "$f" ] || continue
+    echo "--- $(basename "$f") ---"
+    python3 -c '
+import json, sys
+r = json.loads(open(sys.argv[1], encoding="utf8").read().split("\n", 1)[1])
+for k in "exception", "termination", "asi": print(k, r.get(k))
+for name, frames in ("исключение", r.get("lastExceptionBacktrace")), ("поток", r["threads"][r.get("faultingThread", 0)]["frames"]):
+    for s in (frames or [])[:40]: print(name, r["usedImages"][s["imageIndex"]].get("name"), s.get("symbol"), "+", s.get("symbolLocation"), s.get("sourceFile", ""), s.get("sourceLine", ""))' "$f" || head -c 3000 "$f"
+    mv "$f" "$out/$1.ips"
+  done
+  echo "--- $1: журнал системы ---"
+  limit 120 xcrun simctl spawn "$phone" log show --last 20m --style compact --predicate 'process == "FakeTok"' > "$out/$1-система.txt" 2>&1 || true
+  grep 'AdSkip: ' "$out/$1-система.txt" | cut -c 1-300 | tail -80 || true
+  echo "..."; grep -v 'AdSkip: ' "$out/$1-система.txt" | cut -c 1-300 | tail -40 || true
+}
+
 say "$(xcrun simctl list devices | grep "$phone")"
 limit 900 xcrun simctl bootstatus "$phone" -b > "$out/boot.txt" 2>&1 || { tail -5 "$out/boot.txt"; say "симулятор не сказал, что готов, пробуем так"; }
 say "симулятор загрузился"
@@ -67,12 +91,12 @@ for name in "${cases[@]}"; do
   SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$mod" SIMCTL_CHILD_FAKETOK="$name" limit 300 xcrun simctl launch "$phone" app.adskip.fake ${words[@]+"${words[@]}"}
   data="$(limit 300 xcrun simctl get_app_container "$phone" app.adskip.fake data)/Documents"
   say "$name: запущен"
-  for ((i = 0; i < 900; i++)); do [ -f "$data/итог.txt" ] && break; sleep 1; done
+  for ((i = 0; i < 1500; i++)); do [ -f "$data/итог.txt" ] && break; pgrep -qx FakeTok || { sleep 2; break; }; sleep 1; done
   say "$name: ждали $i с"
   limit 120 xcrun simctl io "$phone" screenshot "$out/$name-экран.png" > /dev/null 2>&1 || echo "снимок симулятора не вышел"
   mkdir -p "$out/$name"; cp -R "$data/." "$out/$name/" 2>/dev/null || true
   if [ -f "$data/итог.txt" ]; then cat "$data/итог.txt"; tail -1 "$data/итог.txt" | grep -qx 'ИТОГ 0' || bad=1
-  else echo "$name: не дождались итога"; bad=1; fi
+  else echo "$name: не дождались итога"; bad=1; trouble "$name"; fi
   for zip in "$out/$name"/*.zip; do [ -f "$zip" ] || continue
     unzip -tq "$zip"
     unzip -p "$zip" report.txt > "$zip.txt"
