@@ -8,29 +8,37 @@ static int bad, all;
 static AWENewFeedTableViewController *feed;
 static NSDate *began;
 
+static NSString *place(NSString *name) {
+    return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:name];
+}
+
 static void check(NSString *name, BOOL ok, id got) {
     all++;
     if (!ok) bad++;
-    [told addObject:ok ? [@"да   " stringByAppendingString:name] : [NSString stringWithFormat:@"НЕТ  %@: %@", name, got]];
-    NSLog(@"%@", told.lastObject);
+    [told addObject:[NSString stringWithFormat:@"%6.1f с  %@", -began.timeIntervalSinceNow, ok ? [@"да   " stringByAppendingString:name] : [NSString stringWithFormat:@"НЕТ  %@: %@", name, got]]];
+    // Если программа упадёт раньше итога, останется хотя бы это.
+    [[told componentsJoinedByString:@"\n"] writeToFile:place(@"ход.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
 }
 
 static void main_(void (^run)(void)) {
     dispatch_sync(dispatch_get_main_queue(), run);
 }
 
+#ifdef __x86_64__
+/** На Mac с Intel симулятор в разы медленнее. */
+static double const PATIENCE = 3;
+#else
+static double const PATIENCE = 1;
+#endif
+
 /** Ждёт, пока условие не станет верным. */
 static BOOL until(double seconds, BOOL (^test)(void)) {
-    for (NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds]; end.timeIntervalSinceNow > 0; usleep(50000)) {
+    for (NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds * PATIENCE]; end.timeIntervalSinceNow > 0; usleep(50000)) {
         __block BOOL ok = NO;
         main_(^{ ok = test(); });
         if (ok) return YES;
     }
     return NO;
-}
-
-static NSString *place(NSString *name) {
-    return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:name];
 }
 
 static UIWindow *window(void) {
@@ -41,7 +49,10 @@ static void shot(NSString *name) {
     usleep(500000);
     main_(^{
         UIWindow *w = window();
-        NSData *png = [[[UIGraphicsImageRenderer alloc] initWithBounds:w.bounds] PNGDataWithActions:^(UIGraphicsImageRendererContext *c) { [w drawViewHierarchyInRect:w.bounds afterScreenUpdates:YES]; }];
+        // В полный размер снимок на медленном Mac рисуется так долго, что сообщение мода успевает уйти.
+        UIGraphicsImageRendererFormat *format = UIGraphicsImageRendererFormat.preferredFormat;
+        format.scale = 1.5;
+        NSData *png = [[[UIGraphicsImageRenderer alloc] initWithBounds:w.bounds format:format] PNGDataWithActions:^(UIGraphicsImageRendererContext *c) { [w drawViewHierarchyInRect:w.bounds afterScreenUpdates:YES]; }];
         [png writeToFile:place([name stringByAppendingString:@".png"]) atomically:YES];
     });
 }
@@ -60,10 +71,9 @@ static UIView *seen(NSString *text) {
     return nil;
 }
 
-static BOOL press(NSString *text) {
+/** Нажимает кнопку, которая на экране уже хотя бы полсекунды. */
+static BOOL tap(NSString *text) {
     __block BOOL done = NO;
-    // Мод не верит касанию, которое пришло сразу за появлением кнопки.
-    usleep(500000);
     main_(^{
         UIView *b = seen(text);
         if (![b isKindOfClass:UIButton.class]) return;
@@ -71,6 +81,12 @@ static BOOL press(NSString *text) {
         done = YES;
     });
     return done;
+}
+
+static BOOL press(NSString *text) {
+    // Мод не верит касанию, которое пришло сразу за появлением кнопки.
+    usleep(500000);
+    return tap(text);
 }
 
 static UIViewController *shown(void) {
@@ -158,6 +174,9 @@ static NSInteger falls(void) {
 }
 
 static void whole(void) {
+    // Через три секунды мод смотрит, не в фоне ли нас запустили. Обычный запуск снимать со счёта нельзя.
+    __block NSInteger count = -1;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ count = falls(); });
     keys();
     TTKCommerceInteractionMidRollLongVideoManager *middle = [TTKCommerceInteractionMidRollLongVideoManager new];
     [middle requestMidRollAd];
@@ -168,26 +187,24 @@ static void whole(void) {
     check(@"в общих сведениях только страна", [common isEqual:@{@"sys_region": @"KZ", @"carrier_region": @"kz", @"account_region": @"RU", @"mcc_mnc": @"40101", @"aid": @"1233"}], common);
     check(@"мод поздоровался", until(20, ^BOOL { return seen(@"Пропуск рекламы включён") != nil; }), nil);
     shot(@"1-начало");
-    // Через три секунды мод смотрит, не в фоне ли нас запустили. Обычный запуск снимать со счёта нельзя.
-    while (began.timeIntervalSinceNow > -4) usleep(100000);
-    check(@"запуск на счету", falls() == 1, @(falls()));
+    while (count < 0) usleep(100000);
+    check(@"запуск на счету", count == 1, @(count));
 
     TTKMediaVideoPlayerController *p = player();
     skips(@"посередине", p, 12, 18);
     check(@"сказал об этом", until(2, ^BOOL { return seen(@"Реклама пропущена") && seen(@"Вернуть"); }), nil);
     shot(@"2-пропуск");
-    check(@"«Вернуть» нажимается", press(@"Вернуть"), nil);
+    check(@"«Вернуть» нажимается", tap(@"Вернуть"), nil);
     check(@"вернулись к началу вставки", until(2, ^BOOL { return p.currentPlaybackTime > 11.8 && p.currentPlaybackTime < 14; }), @(now(p)));
     check(@"предложил сообщить", until(2, ^BOOL { return seen(@"Возвращено") && seen(@"Сообщить об ошибке"); }), nil);
     shot(@"3-возврат");
     NSUInteger jumps = p.engine.jumps.count;
-    sleep(3);
-    check(@"возвращённое больше не трогает", p.engine.jumps.count == jumps && now(p) > 14 && now(p) < 23, p.engine.jumps);
+    check(@"возвращённое больше не трогает", until(8, ^BOOL { return p.currentPlaybackTime > 15.5; }) && p.engine.jumps.count == jumps, p.engine.jumps);
 
     main_(^{ [p pause]; });
     check(@"кнопки на паузе", until(6, ^BOOL { return seen(@"Скачать") && seen(@"Пропуск сработал не так?"); }), nil);
     shot(@"4-пауза");
-    check(@"жалоба открывается", press(@"Пропуск сработал не так?") && until(3, ^BOOL { return [shown() isKindOfClass:UIAlertController.class]; }), nil);
+    check(@"жалоба открывается", tap(@"Пропуск сработал не так?") && until(3, ^BOOL { return [shown() isKindOfClass:UIAlertController.class]; }), nil);
     shot(@"5-жалоба");
     check(@"причина выбирается", choose(@"Пропустилось лишнее"), nil);
     report(@"жалоба");
@@ -216,7 +233,7 @@ static void whole(void) {
     until(3, ^BOOL { return [feed.currentAweme.author.customID isEqualToString:@"clean"]; });
     p = player();
     sleep(9);
-    check(@"ролик без рекламы не трогает", !p.engine.jumps.count && now(p) > 7, p.engine.jumps);
+    check(@"ролик без рекламы не трогает", until(15, ^BOOL { return p.currentPlaybackTime > 7; }) && !p.engine.jumps.count, p.engine.jumps);
 
     main_(^{ [feed scrollToNextVideo]; });
     until(3, ^BOOL { return [feed.currentAweme.author.customID isEqualToString:@"end"]; });
@@ -249,7 +266,7 @@ static void renamed(void) {
 static void gone(void) {
     check(@"мод признался, что не узнал TikTok", until(90, ^BOOL { return seen(@"AdSkip не узнал этот TikTok") != nil; }), nil);
     shot(@"не-узнал");
-    check(@"отчёт просится", press(@"Отчёт"), nil);
+    check(@"отчёт просится", tap(@"Отчёт"), nil);
     report(@"не-узнал");
 }
 
@@ -281,6 +298,7 @@ void drive(AWENewFeedTableViewController *own) {
         for (NSString *l in log) if ([l containsString:@"[ошибка]"]) [trouble addObject:l];
         check(@"в журнале мода нет ошибок", lines && !trouble.count, trouble);
         [told addObject:[NSString stringWithFormat:@"%@: %d из %d\n\n--- Журнал мода ---\n%@\nИТОГ %d", name, all - bad, all, [log componentsJoinedByString:@"\n"], bad]];
+        [NSFileManager.defaultManager removeItemAtPath:place(@"ход.txt") error:NULL];
         [[told componentsJoinedByString:@"\n"] writeToFile:place(@"итог.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     });
 }
