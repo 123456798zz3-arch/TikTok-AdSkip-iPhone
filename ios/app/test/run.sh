@@ -1,0 +1,80 @@
+#!/bin/bash
+# Мод в симуляторе iPhone с поддельным TikTok: run.sh [случай...]. Случаи: whole, renamed, gone, rest. Нужен Mac с Xcode.
+# Снимки экрана, отчёты мода и итоги остаются в build/run, всё вместе на одной странице: build/run/check.html.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cases=("${@:-}"); [ -n "${cases[0]}" ] || cases=(whole renamed gone rest)
+out="$PWD/build/run"; rm -rf "$out"; mkdir -p "$out"
+mod="$PWD/build/simulator/AdSkip.dylib"; [ -f "$mod" ] || { echo "Сначала bash build.sh simulator"; exit 1; }
+sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+
+# limit СЕКУНД КОМАНДА: некоторые команды симулятора иногда не возвращаются.
+limit() { perl -e 'alarm shift; exec @ARGV or die' "$@"; }
+
+# Права приложения симулятор читает прямо из программы. Xcode вшивает их в двух видах, делаем так же.
+rights=(-sectcreate __TEXT __entitlements test/fake/rights.plist)
+if /usr/bin/derq query -f xml -i test/fake/rights.plist -o "$out/rights.der" --raw; then rights+=(-sectcreate __TEXT __ents_der "$out/rights.der"); else echo "права вшиты только в первом виде"; fi
+
+build() { # build ИМЯ ФЛАГИ
+  local app="$out/$1/FakeTok.app"; shift
+  mkdir -p "$app"
+  cp test/fake/Info.plist "$app/"
+  xcrun clang -target "$(uname -m)-apple-ios16.4-simulator" -isysroot "$sdk" -fobjc-arc -fmodules -g -Wall "$@" -framework UIKit -framework Security "${rights[@]}" test/fake/*.m -o "$app/FakeTok"
+  codesign --force --sign - "$app"
+}
+build plain
+build renamed -DRENAMED
+build gone -DRENAMED -DGONE
+
+# Свой центр сертификатов на одни сутки: мод качает только по https.
+( cd "$out"
+  printf '[req]\ndistinguished_name=name\nx509_extensions=ca\nprompt=no\n[name]\nCN=AdSkip test\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n' > ca.txt
+  printf '[req]\ndistinguished_name=name\nprompt=no\n[name]\nCN=localhost\n[site]\nsubjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > site.txt
+  for k in ca site; do openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $k.key; done
+  openssl req -x509 -new -key ca.key -days 1 -config ca.txt -out ca.pem
+  openssl req -new -key site.key -config site.txt -out site.csr
+  openssl x509 -req -in site.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 1 -extfile site.txt -extensions site -out site.pem ) > "$out/openssl.txt" 2>&1 || { cat "$out/openssl.txt"; exit 1; }
+python3 test/server.py "$PWD/test/clips" "$out/site.pem" "$out/site.key" > "$out/server.txt" 2>&1 & server=$!
+
+phone="$(xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+all = [(tuple(map(int, re.findall(r"\d+", r.split("iOS-")[-1]))), d["name"], d["udid"]) for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")]
+print(max(all)[2])')"
+finish() { kill "$server" 2>/dev/null || true; limit 60 xcrun simctl shutdown "$phone" 2>/dev/null || true; }
+trap finish EXIT
+xcrun simctl list devices | grep "$phone"
+xcrun simctl boot "$phone" || true
+limit 400 xcrun simctl bootstatus "$phone" -b > "$out/boot.txt" || echo "симулятор не сказал, что готов, пробуем так"
+limit 60 xcrun simctl keychain "$phone" add-root-cert "$out/ca.pem"
+curl -sS --cacert "$out/ca.pem" -o /dev/null -w 'пробные ролики раздаются: ответ %{http_code}, %{size_download} байт\n' https://localhost:8443/middle.mp4
+
+bad=0
+for name in "${cases[@]}"; do
+  case "$name" in whole|rest) app=plain;; *) app="$name";; esac
+  limit 120 xcrun simctl uninstall "$phone" app.adskip.fake || true
+  limit 180 xcrun simctl install "$phone" "$out/$app/FakeTok.app"
+  limit 60 xcrun simctl privacy "$phone" grant photos-add app.adskip.fake
+  words=(); [ "$name" = whole ] && words=(-AdSkipRegion kz); [ "$name" = rest ] && words=(-AdSkipFalls 2)
+  SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$mod" SIMCTL_CHILD_FAKETOK="$name" limit 120 xcrun simctl launch "$phone" app.adskip.fake ${words[@]+"${words[@]}"}
+  data="$(limit 60 xcrun simctl get_app_container "$phone" app.adskip.fake data)/Documents"
+  for ((i = 0; i < 700; i++)); do [ -f "$data/итог.txt" ] && break; sleep 1; done
+  limit 60 xcrun simctl io "$phone" screenshot "$out/$name-экран.png" > /dev/null 2>&1 || echo "снимок симулятора не вышел"
+  mkdir -p "$out/$name"; cp -R "$data/." "$out/$name/" 2>/dev/null || true
+  if [ -f "$data/итог.txt" ]; then cat "$data/итог.txt"; tail -1 "$data/итог.txt" | grep -qx 'ИТОГ 0' || bad=1
+  else echo "$name: не дождались итога"; bad=1; fi
+  for zip in "$out/$name"/*.zip; do [ -f "$zip" ] || continue
+    unzip -tq "$zip"
+    unzip -p "$zip" report.txt > "$zip.txt"
+    parts=('Жалоба: ' '--- Журнал ---' '--- Места в TikTok ---' 'Страна: ')
+    # Разбор пишет страница поиска, а без неё мод обходится своими словами. В жалобе на ролик должно быть и то и другое, и сам ролик.
+    if [ "$(basename "$zip")" = жалоба.zip ]; then
+      parts+=('--- Разбор ---')
+      unzip -p "$zip" video.mp4 | cmp - test/clips/middle.mp4 || { echo "НЕТ  в отчёте нет ролика"; bad=1; }
+    fi
+    for part in "${parts[@]}"; do grep -qF -- "$part" "$zip.txt" || { echo "НЕТ  в отчёте нет «$part»"; bad=1; }; done
+  done
+  limit 60 xcrun simctl terminate "$phone" app.adskip.fake || true
+done
+echo "--- Что просили у сервера ---"; grep -o '"GET [^"]*" [0-9]*' "$out/server.txt" | sort | uniq -c || true
+python3 test/pages.py "$out" "${cases[@]}"
+exit $bad
