@@ -1,0 +1,86 @@
+# Собирает мод для приложения TikTok из исходников этого репозитория и проверяет его в симуляторе iPhone.
+# TikTok в симуляторе поддельный, ios/app/test/fake: настоящего здесь нет и быть не может.
+# Файл AdSkip.dylib в Releases кладёт эта же сборка. Хочешь проверить сам, сделай форк: Actions, «Мод для TikTok», Run workflow.
+name: Мод для TikTok
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths: ['ios/app/**', 'ios/src/**', 'ios/ocr/**', 'ios/video/**', 'ios/out/engine.js', 'ios/out/jre.js', 'ios/*.mjs', '.github/workflows/app.yml']
+
+permissions:
+  contents: read
+
+env:
+  # Один и тот же Xcode собирает файл одинаковым до байта, поэтому выпуск можно сверить с исходниками.
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  build:
+    name: Сборка
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Страница поиска собрана из этих исходников
+        run: node ios/build.mjs -app && git diff --exit-code --stat -- ios/app/out
+      - name: Мод для iPhone
+        run: bash ios/app/build.sh phone
+      - name: Мод для симулятора
+        run: bash ios/app/build.sh simulator
+      - name: Проверки без телефона
+        run: bash ios/app/test/unit.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ios/app/build/phone/AdSkip.dylib
+          archive: false
+      - uses: actions/upload-artifact@v7
+        with:
+          name: simulator
+          path: ios/app/build/simulator/AdSkip.dylib
+          retention-days: 1
+
+  try:
+    name: Симулятор, ${{ matrix.part }}
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [whole, renamed, gone rest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: simulator
+          path: ios/app/build/simulator
+      - name: Проверка в симуляторе
+        run: bash ios/app/test/run.sh ${{ matrix.part }}
+      - name: Имя страницы с итогами
+        if: always()
+        run: mv ios/app/build/run/check.html "check ${{ matrix.part }}.html"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          path: check ${{ matrix.part }}.html
+          archive: false
+
+  release:
+    name: Файл в Releases
+    if: github.event_name == 'release'
+    needs: [build, try]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: AdSkip.dylib
+      - run: gh release upload "$TAG" AdSkip.dylib --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
