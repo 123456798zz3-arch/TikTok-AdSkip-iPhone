@@ -8,8 +8,9 @@ out="$PWD/build/run"; rm -rf "$out"; mkdir -p "$out"
 mod="$PWD/build/simulator/AdSkip.dylib"; [ -f "$mod" ] || { echo "Сначала bash build.sh simulator"; exit 1; }
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 
-# limit СЕКУНД КОМАНДА: некоторые команды симулятора иногда не возвращаются.
+# limit СЕКУНД КОМАНДА: некоторые команды симулятора иногда не возвращаются. Запас большой: на Mac с Intel всё идёт в разы дольше.
 limit() { perl -e 'alarm shift; exec @ARGV or die' "$@"; }
+say() { echo "[$((SECONDS / 60)):$(printf %02d $((SECONDS % 60)))] $*"; }
 
 # Права приложения симулятор читает прямо из программы. Xcode вшивает их в двух видах, делаем так же.
 rights=(-sectcreate __TEXT __entitlements test/fake/rights.plist)
@@ -43,10 +44,14 @@ print(max(all)[2])')"
 net=
 finish() { kill "$server" 2>/dev/null || true; [ -z "$net" ] || sudo kill "$net" || true; limit 60 xcrun simctl shutdown "$phone" 2>/dev/null || true; }
 trap finish EXIT
-xcrun simctl list devices | grep "$phone"
-xcrun simctl boot "$phone" || true
-limit 400 xcrun simctl bootstatus "$phone" -b > "$out/boot.txt" || echo "симулятор не сказал, что готов, пробуем так"
-limit 60 xcrun simctl keychain "$phone" add-root-cert "$out/ca.pem"
+say "$(xcrun simctl list devices | grep "$phone")"
+limit 900 xcrun simctl bootstatus "$phone" -b > "$out/boot.txt" 2>&1 || { tail -5 "$out/boot.txt"; say "симулятор не сказал, что готов, пробуем так"; }
+say "симулятор загрузился"
+# Сразу после загрузки он ещё долго занят своим, и всё остальное ждёт. Готов, когда нагрузка упала.
+cores="$(sysctl -n hw.ncpu)"
+for ((i = 0; i < 30; i++)); do perl -e 'exit !($ARGV[0] < $ARGV[1])' "$(sysctl -n vm.loadavg | tr , . | cut -d' ' -f2)" "$((cores * 2))" && break; sleep 10; done
+say "нагрузка $(sysctl -n vm.loadavg), ядер $cores"
+limit 300 xcrun simctl keychain "$phone" add-root-cert "$out/ca.pem"
 curl -sS --cacert "$out/ca.pem" -o /dev/null -w 'пробные ролики раздаются: ответ %{http_code}, %{size_download} байт\n' https://localhost:8443/middle.mp4
 
 # Кто куда ходит в сеть, пока идут проверки. Записать это можно только с правами администратора, на серверах GitHub они есть.
@@ -55,14 +60,16 @@ if sudo -n true 2>/dev/null; then sudo tcpdump -i pktap,all -k NP -nn -q -l > "$
 bad=0
 for name in "${cases[@]}"; do
   case "$name" in whole|rest) app=plain;; *) app="$name";; esac
-  limit 120 xcrun simctl uninstall "$phone" app.adskip.fake || true
-  limit 180 xcrun simctl install "$phone" "$out/$app/FakeTok.app"
-  limit 60 xcrun simctl privacy "$phone" grant photos-add app.adskip.fake
+  limit 300 xcrun simctl uninstall "$phone" app.adskip.fake || true
+  limit 300 xcrun simctl install "$phone" "$out/$app/FakeTok.app"
+  limit 300 xcrun simctl privacy "$phone" grant photos-add app.adskip.fake
   words=(); [ "$name" = whole ] && words=(-AdSkipRegion kz); [ "$name" = rest ] && words=(-AdSkipFalls 2)
-  SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$mod" SIMCTL_CHILD_FAKETOK="$name" limit 120 xcrun simctl launch "$phone" app.adskip.fake ${words[@]+"${words[@]}"}
-  data="$(limit 60 xcrun simctl get_app_container "$phone" app.adskip.fake data)/Documents"
-  for ((i = 0; i < 700; i++)); do [ -f "$data/итог.txt" ] && break; sleep 1; done
-  limit 60 xcrun simctl io "$phone" screenshot "$out/$name-экран.png" > /dev/null 2>&1 || echo "снимок симулятора не вышел"
+  SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$mod" SIMCTL_CHILD_FAKETOK="$name" limit 300 xcrun simctl launch "$phone" app.adskip.fake ${words[@]+"${words[@]}"}
+  data="$(limit 300 xcrun simctl get_app_container "$phone" app.adskip.fake data)/Documents"
+  say "$name: запущен"
+  for ((i = 0; i < 900; i++)); do [ -f "$data/итог.txt" ] && break; sleep 1; done
+  say "$name: ждали $i с"
+  limit 120 xcrun simctl io "$phone" screenshot "$out/$name-экран.png" > /dev/null 2>&1 || echo "снимок симулятора не вышел"
   mkdir -p "$out/$name"; cp -R "$data/." "$out/$name/" 2>/dev/null || true
   if [ -f "$data/итог.txt" ]; then cat "$data/итог.txt"; tail -1 "$data/итог.txt" | grep -qx 'ИТОГ 0' || bad=1
   else echo "$name: не дождались итога"; bad=1; fi
@@ -77,7 +84,7 @@ for name in "${cases[@]}"; do
     fi
     for part in "${parts[@]}"; do grep -qF -- "$part" "$zip.txt" || { echo "НЕТ  в отчёте нет «$part»"; bad=1; }; done
   done
-  limit 60 xcrun simctl terminate "$phone" app.adskip.fake || true
+  limit 120 xcrun simctl terminate "$phone" app.adskip.fake || true
   sleep 1
   ( cd "$data/.." && find . -type f ! -path './Documents/*' | sort; plutil -p Library/Preferences/app.adskip.fake.plist ) > "$out/$name/осталось на телефоне.txt" 2>&1 || true
 done
