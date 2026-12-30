@@ -1,13 +1,14 @@
 // Собирает скрипт для приложения Userscripts из модулей. Своя сборка в сто строк: чужие сборщики сюда ставить незачем.
 // Запуск: node ios/build.mjs [папка]. Ответ не ноль: файл не годится. С -ort вместо своих сетей ONNX Runtime: только для сверки на двойнике сайта.
 // С -big размер не проверяется: пробы с несжатыми сетями. С -nets=папка веса сетей берутся оттуда, а не из ocr/out.
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+// node ios/build.mjs -app: страница поиска для мода приложения TikTok, папка app/out. Поиск в ней тот же самый.
+import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {deflateRawSync} from 'node:zlib';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {squeeze} from './squeeze.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url)), {name, version, date} = JSON.parse(readFileSync(join(here, 'version.json'), 'utf8'));
+const here = dirname(fileURLToPath(import.meta.url)), app = process.argv.includes('-app'), {name, version, date} = JSON.parse(readFileSync(join(here, app ? 'app' : '', 'version.json'), 'utf8'));
 const ort = process.argv.includes('-ort'), big = ort || process.argv.includes('-big'), nets = process.argv.find(a => a.startsWith('-nets='))?.slice(6) ?? join(here, 'ocr', 'out'), out = join(process.argv.slice(2).find(a => !a.startsWith('-')) ?? join(here, 'out'), `${name}.user.js`);
 
 /** Файл сети текстом. Строки короткие: просмотр в Telegram и редакторы плохо переносят строку в мегабайт. */
@@ -21,6 +22,8 @@ const MADE = {
     return `export const kernels = ${packed('kernels.wasm')};\nexport const find = ${packed('find.bin')};\nexport const read = ${packed('read.bin')};\nexport const chars = ${JSON.stringify(chars)};`;
   },
 };
+/** В приложении файлы роликов и сетей странице отдаёт сам мод. */
+const SWAP = new Map(app ? ['load.js', 'nets.js'].map(n => [join(here, 'src', n), join(here, 'app', 'page', n)]) : []);
 const seen = new Map();
 const label = file => `$${basename(file, '.js')}$${basename(dirname(file))}`;
 
@@ -31,7 +34,7 @@ function load(file, trail = []) {
   const needs = [], gives = [], takes = [];
   let text = MADE[basename(file)]?.() ?? readFileSync(ort && basename(file) === 'net.js' ? join(here, 'test', 'ort-net.js') : file, 'utf8');
   text = text.replace(/^import \{([^}]*)\} from '([^']+)';?$/gm, (_, names, from) => {
-    const dep = resolve(dirname(file), from);
+    const at = resolve(dirname(file), from), dep = SWAP.get(at) ?? at;
     needs.push(dep);
     takes.push(...names.split(',').map(n => [dep, n.trim().split(' as ')[0]]).filter(([, n]) => n));
     return `const {${names.replace(/(\S+) as (\S+)/g, '$1: $2')}} = ${label(dep)};`;
@@ -47,7 +50,7 @@ function load(file, trail = []) {
   const wrong = /^(?:import|export)\b.*$/m.exec(text);
   if (wrong) throw new Error(`${basename(file)}: не разобрано «${wrong[0].slice(0, 80)}»`);
   // engine.js хранит версию андроидного мода, а в отчёте с айфона должна стоять своя.
-  if (basename(file) === 'engine.js') text = once(text, /"\d+ от \d\d\.\d\d\.\d{4}"/g, JSON.stringify(`для iPhone ${version} от ${date}`));
+  if (basename(file) === 'engine.js') text = once(text, /"\d+ от \d\d\.\d\d\.\d{4}"/g, JSON.stringify(`для ${app ? 'TikTok на iPhone' : 'iPhone'} ${version} от ${date}`));
   const module = {file, needs, gives, code: `const ${label(file)} = (() => {\n${text.trim()}\nreturn {${gives.join(', ')}};\n})();`};
   seen.set(file, module);
   module.order = [...new Set([...needs.flatMap(n => load(n, [...trail, file]).order), module])];
@@ -62,15 +65,15 @@ function once(text, what, to) {
   return text.replace(what, () => to);
 }
 
-const core = load(join(here, 'src', 'brain.js')).order, all = load(join(here, 'src', 'main.js')).order, page = all.filter(m => !core.includes(m)), inside = new Set(core.map(m => m.file));
+const core = load(join(here, 'src', 'brain.js')).order, all = load(app ? join(here, 'app', 'page', 'host.js') : join(here, 'src', 'main.js')).order, page = all.filter(m => !core.includes(m)), inside = new Set(core.map(m => m.file));
 /** Что страница берёт из общей части. */
 const shared = [...new Set(page.flatMap(m => m.needs).filter(n => inside.has(n)))].map(label);
 
 const code = squeeze(`(() => {
 'use strict';
-// Две копии файла в папке приложения запустились бы обе.
+${app ? '' : `// Две копии файла в папке приложения запустились бы обе.
 if (globalThis.$adskip) return;
-globalThis.$adskip = ${JSON.stringify(version)};
+globalThis.$adskip = ${JSON.stringify(version)};`}
 // Поиск рекламы. Работает в отдельном потоке: туда уходит текст этой функции.
 const $make = () => {
 'use strict';
@@ -80,6 +83,15 @@ return {${core.map(m => label(m.file)).join(', ')}};
 const {${shared.join(', ')}} = $make();
 ${page.map(m => m.code).join('\n')}
 })();`);
+if (app) {
+  const to = join(here, 'app', 'out');
+  mkdirSync(to, {recursive: true});
+  writeFileSync(join(to, 'page.js'), code);
+  for (const n of ['kernels.wasm', 'find.bin', 'read.bin']) copyFileSync(join(nets, n), join(to, n));
+  copyFileSync(join(here, '..', 'mod', 'lib', 'models', 'chars.json'), join(to, 'chars.json'));
+  console.log(`page.js: ${Buffer.byteLength(code)} байт, модулей ${all.length}`);
+  process.exit();
+}
 const text = `// ==UserScript==
 // @name        ${name}
 // @description Пропускает рекламу внутри роликов TikTok в Safari на iPhone
