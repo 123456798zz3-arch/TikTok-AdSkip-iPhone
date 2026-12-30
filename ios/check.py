@@ -22,8 +22,8 @@ NETS = {
     'find': ('PaddlePaddle/PP-OCRv5_mobile_det_onnx', 'e6f4fa85f00e168c862bc462aebca69eef9b3d3d', 'a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d'),
     'read': ('PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx', '9a32171fc5718746875e1a261818884517975013', 'b3018ef2b09a0250b6e0c8e871c927098363e5fd4df890cc68e8358eb0aaf1bd'),
 }
-# Файлы, которые глазами не прочитать. Ядра и сети собираем заново, tuned.npz сравниваем с оригиналом сетей, ролики и PDF в мод не попадают
-DATA = re.compile(r'ios/(?:app|ocr)/out/(?:kernels\.wasm|find\.bin|read\.bin)|ios/ocr/tuned\.npz|ios/app/test/clips/\w+\.mp4|ios/out/[^/]+\.pdf')
+# Файлы, которые глазами не прочитать. Ядра и сети собираем заново, tuned.npz сравниваем с оригиналом сетей, ролики, фото и PDF в мод не попадают
+DATA = re.compile(r'ios/(?:app|ocr)/out/(?:kernels\.wasm|find\.bin|read\.bin)|ios/ocr/tuned\.npz|ios/app/test/clips/\w+\.(?:mp4|jpg)|ios/out/[^/]+\.pdf')
 # Что понадобилось бы вору и как это называется в iOS и в браузере. Такие имена лежат в готовом файле открытым текстом
 THIEF = {
     'буфер обмена': 'UIPasteboard',
@@ -97,7 +97,7 @@ def sources():
 
 def visible():
     """В исходниках не должно быть ни знаков, которых не видно на экране, ни непонятных файлов: и то и другое мешает прочитать, что соберётся."""
-    hidden = re.compile(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb]')
+    hidden = re.compile(r'[\x00-\x08\x0b-\x1f\x7f-\x9f\xad\u034f\u061c\u115f\u1160\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\U000e0000-\U000e0fff]')
     names = run('git', 'ls-files', '-z', cwd=SOURCE).split('\0')[:-1]
     texts = [n for n in names if not DATA.fullmatch(n)]
     for name in texts:
