@@ -12,6 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)next:(nullable UIViewController *)page;
 /** Карточка на экране «Рекомендаций», если это не ролик, а реклама TikTok или эфир. Плеера у неё может и не быть. */
 @property (class, readonly, nullable) UIViewController *intruder;
+/** Данные поста с фотографиями, если на экране сейчас он. */
+@property (class, readonly, nullable) id album;
 /** Для отчёта: сколько убрано и откуда берётся список. */
 @property (class, readonly) NSString *about;
 @end

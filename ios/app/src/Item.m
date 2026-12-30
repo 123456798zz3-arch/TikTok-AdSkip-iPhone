@@ -163,6 +163,10 @@ static NSArray<NSArray<NSString *> *> *pictures(id album) {
     return [self isModel:model] && (askNumber(model, @[@"awemeType"], 0) == LIVE || ask(model, @[@"cellRoom"]));
 }
 
++ (BOOL)isAlbum:(id)model {
+    return [self isModel:model] && ask(model, @[@"photoAlbum"]) != nil;
+}
+
 + (instancetype)of:(id)model {
     NSString *number = [self idOf:model];
     return number ? [[self alloc] initWithModel:model number:number] : nil;

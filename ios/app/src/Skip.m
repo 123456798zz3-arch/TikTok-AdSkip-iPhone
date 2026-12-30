@@ -360,7 +360,7 @@ static AdSkipSkip *own;
     }
 }
 
-/** Роликов не видно, хотя TikTok их уже показывает: где-то на экране лежат данные ролика, а плеера к ним мы не нашли. */
+/** Роликов не видно, хотя TikTok их уже показывает: где-то на экране лежат данные ролика, а плеера к ним мы не нашли. У поста с фото его и не бывает. */
 - (BOOL)lost {
     NSMutableArray<UIViewController *> *all = [NSMutableArray array];
     UIViewController *top = AdSkipScreen.top;
@@ -368,7 +368,8 @@ static AdSkipSkip *own;
     while (all.count) {
         UIViewController *one = all.lastObject;
         [all removeLastObject];
-        if (one.isViewLoaded && [AdSkipScreen shown:one.view] > .5 && [AdSkipItem idOf:ask(one, @[@"model", @"currentAweme"])]) return YES;
+        id model = ask(one, @[@"model", @"currentAweme"]);
+        if (one.isViewLoaded && [AdSkipScreen shown:one.view] > .5 && [AdSkipItem idOf:model] && ![AdSkipItem isAlbum:model]) return YES;
         [all addObjectsFromArray:one.childViewControllers];
     }
     return NO;
@@ -385,7 +386,10 @@ static AdSkipSkip *own;
 }
 
 + (void)save {
-    if (own.ready) [AdSkipSave start:own->_item];
+    // У поста с фото плеера нет, поэтому среди роликов его не найти.
+    AdSkipItem *photos = AdSkipStage.now ? nil : [AdSkipItem of:AdSkipFeed.album];
+    if (photos) [AdSkipSave start:photos];
+    else if (own.ready) [AdSkipSave start:own->_item];
 }
 
 + (void)complain {

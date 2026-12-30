@@ -38,6 +38,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)isAd:(nullable id)model;
 /** Прямой эфир. */
 + (BOOL)isLive:(nullable id)model;
+/** Пост с фотографиями: видео и плеера у него нет. */
++ (BOOL)isAlbum:(nullable id)model;
 /** Это данные ролика TikTok. */
 + (BOOL)isModel:(nullable id)object;
 /** То, что нужно поиску, для сообщения want. */

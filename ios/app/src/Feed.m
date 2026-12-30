@@ -78,6 +78,12 @@ static id purge(id list) {
     return own.isViewLoaded && [AdSkipScreen shown:own.view] > .95 ? own : nil;
 }
 
++ (id)album {
+    UIViewController *own = card;
+    id model = own ? ask(own, @[@"model"]) : nil;
+    return [AdSkipItem isAlbum:model] && own.isViewLoaded && [AdSkipScreen shown:own.view] > .5 ? model : nil;
+}
+
 + (BOOL)next:(UIViewController *)page {
     SEL go = NSSelectorFromString(@"scrollToNextVideo");
     if (!page || !fits(object_getClass(page), go, @"v@:")) return NO;
